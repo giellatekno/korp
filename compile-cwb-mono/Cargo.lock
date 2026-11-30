@@ -237,6 +237,7 @@ dependencies = [
 [[package]]
 name = "gtcorpusutil"
 version = "0.1.9"
+source = "git+https://github.com/giellatekno/gtcorpusutil?rev=0df0f7d0c7329995ccd9a21d424796cffa4c2801#0df0f7d0c7329995ccd9a21d424796cffa4c2801"
 dependencies = [
  "dirs",
  "lol_html",
