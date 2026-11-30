@@ -149,7 +149,12 @@ pub fn find_korp_mono_files(
         .collect();
     let mut hashmap = std::collections::HashMap::new();
     for corpus in corpora {
-        for file in corpus.into_korp_mono().files() {
+        for maybe_file in corpus.into_korp_mono().files() {
+            let Ok(file) = maybe_file else {
+                // Some direntry error reading the file
+                // TODO: handle it, probably logged somewhere
+                continue;
+            };
             let Ok(category) = file.category() else {
                 // File resides in an directory that is not a known category, skip it
                 continue;
@@ -249,10 +254,14 @@ fn gather_vrts_for_category(
                     -1
                 }
             };
+            // The content's token lines each end with a newline. Trim them
+            // at both ends: an empty line in the .vrt would become an empty
+            // token (__UNDEF__) in every sentence.
             writeln!(
                 output_file,
                 "<sentence id=\"{}\">\n{}\n</sentence>",
-                id, sentence.content
+                id,
+                sentence.content.trim_matches('\n')
             )?;
         }
         writeln!(output_file, "</text>")?;

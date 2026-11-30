@@ -36,13 +36,15 @@ pub fn encode(reg_file: &Path, data_dir: &Path, vrt: &Path) -> std::io::Result<O
         .arg("pos")  // e.g. "N"
         .arg("-P")
         .arg("msd")  // "morpho-syntactic description(?)" - the analysis
+        // The dependency attributes use Korp's names, which its dependency
+        // tree view reads by default (CoNLL-U calls them ID, DEPREL, HEAD).
         .arg("-P")
-        .arg("num")  // e.g. "5" (if it's the 5th word in the sentence)
+        .arg("ref")  // the word's number in the sentence, from 1, e.g. "5"
         .arg("-P")
-        .arg("deprel")  // e.g. "-F←SUBJ"
+        .arg("deprel")  // the syntactic function, e.g. "-F←SUBJ"
         .arg("-P")
-        .arg("ref")  // e.g. "6" (which word index in the sentence this word "goes with",
-                     // syntactically speaking... or something like that)
+        .arg("dephead")  // the number of the word's head (the word it depends
+                         // on) in the same sentence, e.g. "6"; 0 for the root
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
