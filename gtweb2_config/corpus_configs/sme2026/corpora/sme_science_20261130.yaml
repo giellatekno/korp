@@ -1,0 +1,37 @@
+id: sme_science_20261130
+title:
+  eng: Science texts
+  nob: Vitenskaplige tekster
+  sme: Dieđalaš teavsttat
+  fin: Tieteelliset tekstit
+description:
+  eng: A collection of science texts such as masters theses, phd theses, and articles
+  nob: Ei samling av vitenskaplige tekster, f.eks. master- og doktoravhandlinger eller artikler
+  sme: Dieđalaš teavsttaid čoakkáldat, nákkosgirjjit, masterbarggut ja artihkkalat
+  fin: Tieteellisten tekstien kokoelma, väitöskirjat, gradut ja tieteelliset artikkelit
+mode:
+  - name: default
+pos_attributes:
+  - pos: pos
+  - msd: msd
+  - lemma: lemma
+  - dephead: dephead
+  - deprel: deprel
+  - ref: ref
+  - word: word
+struct_attributes:
+  - text_title: text_title
+context:
+  - label:
+      eng: 1 sentence
+      nob: 1 setning
+      sme: 1 cealkka
+      fin: 1 lause
+    value: 1 sentence
+within:
+  - label:
+      eng: sentence
+      nob: setning
+      sme: cealkka
+      fin: lause
+    value: sentence

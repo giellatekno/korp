@@ -32,6 +32,9 @@ langs! {
     Olo => "olo",
     Sma => "sma",
     Sme => "sme",
+    // Preview of sme with the 2026 analyses (cloudanalysis runner), next to
+    // korp-sme until it is approved and replaces sme's corpora. Not a language.
+    Sme2026 => "sme2026",
     Smj => "smj",
     Smn => "smn",
     Sms => "sms",

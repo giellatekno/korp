@@ -1,0 +1,9 @@
+order: 3
+# The number of the word's head, the word it depends on, in the same
+# sentence (CoNLL-U: HEAD); 0 for the root of the sentence.
+# The dependency tree view reads it (korp-vue's default name "dephead").
+label:
+  eng: head (word number)
+  nob: hovudord (ordnummer)
+  sme: oaivesátni (sáni nummir)  # draft, check with a native speaker
+  fin: pääsana (sanan numero)

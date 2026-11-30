@@ -1,0 +1,34 @@
+languages:
+  - value: sme
+    label: Davvisámi
+  - value: nob
+    label: Norsk
+  - value: fin
+    label: Suomi
+  - value: eng
+    label: English
+has_timespan: false
+
+# anders: autocomplete is currently hard-coded to really only work for
+# språkbanken's systems
+autocomplete: false
+
+default_options:
+  is: '='
+  is_not: '!='
+  starts_with: '^='
+  contains: '*='
+  ends_with: '&='
+  matches: '*='
+  matches_not: '!*='
+
+# added 20260318: documentation unclear. code fails without it, anyway..
+auth_module: ""
+hits_per_page_values:
+  - 25
+  - 50
+  - 75
+  - 100
+  - 500
+  - 1000
+default_language: eng
