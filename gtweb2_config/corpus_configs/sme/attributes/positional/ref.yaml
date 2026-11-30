@@ -1,2 +1,8 @@
 order: 5
-label: ref
+# The word's number in its sentence, from 1 (CoNLL-U: ID).
+# The dependency tree view reads it (korp-vue's default name "ref").
+label:
+  eng: word number
+  nob: ordnummer
+  sme: sáni nummir  # draft, check with a native speaker
+  fin: sanan numero
