@@ -1,0 +1,7 @@
+label:
+  eng: Author's nationality
+  nob: Forfatters nasjonalitet
+  fin: Kirjoittajan kansallisuus
+  rus: Страна автора
+  # sme: the English, until it's translated (see TODO-attribute-labels.md)
+  sme: Author's nationality

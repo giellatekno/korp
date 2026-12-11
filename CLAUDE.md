@@ -58,6 +58,11 @@ of it, into staging. Promoting staging to production is not written yet.
     put into Korp; compile-cwb-mono warns about them. Every document should
     fit one of the existing categories. A new category needs very good
     arguments.
+- **`stable/`** (in corpus-nob and corpus-sme: `stable/converted/`,
+  `stable/tmx/`) is an old snapshot, said to be known good, in an older
+  format (no `conversion_status`, so not valid against corpus.dtd). Ignore
+  it completely: nothing here reads it. Why it exists is to be asked of
+  the corpus maintainers (`TODO-adjust-xml-schema.md`).
 
 ## Korp and CWB terms
 

@@ -1,0 +1,7 @@
+label:
+  eng: Sentence count
+  nob: Antall setninger
+  fin: Lauseiden määrä
+  rus: Число предложений
+  # sme: the English, until it's translated (see TODO-attribute-labels.md)
+  sme: Sentence count

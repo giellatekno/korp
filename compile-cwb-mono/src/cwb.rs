@@ -23,9 +23,11 @@ pub fn encode(reg_file: &Path, data_dir: &Path, vrt: &Path) -> std::io::Result<O
         .arg("-f")
         .arg(vrt)
         .arg("-S")
-        .arg("sentence:0+id") // +token_count
+        // no sentence id: it is the sentence's number in the document, and
+        // the sentences are shuffled, so it would give the order away
+        .arg("sentence:0")
         .arg("-S")
-        .arg("text:0+id+title+lang+orig_lang+gt_domain+first_name+last_name+nationality+date+datefrom+dateto+timefrom+timeto+sentence_count") // +token_count
+        .arg("text:0+id+title+lang+orig_lang+gt_domain+first_name+last_name+nationality+date+datefrom+dateto+timefrom+timeto+sentence_count+token_count")
         //.arg("-P")
         //.arg("-") // no default p-attribute (all must be declared with -P)
         //.arg("-P")

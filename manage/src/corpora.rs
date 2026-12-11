@@ -83,6 +83,11 @@ pub fn command() -> Command {
                      current release, if it's there.",
                 )
                 .arg(Arg::new("lang").required(true).help("e.g. fkv"))
+                .arg(crate::cli::staging_arg().long_help(
+                    "Upload for the language's staging instance: the release langs/<lang>-staging/, \
+                     from the config corpus_configs/<lang>-staging/. A corpus not found locally is also \
+                     taken from the language's own current release.",
+                ))
                 .arg(
                     Arg::new("cwb-dir")
                         .long("cwb-dir")
@@ -113,12 +118,14 @@ pub fn command() -> Command {
         .subcommand(
             Command::new("list")
                 .about("List the languages in R2, or one language's releases and current contents")
-                .arg(Arg::new("lang")),
+                .arg(Arg::new("lang"))
+                .arg(crate::cli::staging_arg().requires("lang")),
         )
         .subcommand(
             Command::new("rollback")
                 .about("Make an earlier release of a language current (default: the one before the current one)")
                 .arg(Arg::new("lang").required(true))
+                .arg(crate::cli::staging_arg())
                 .arg(Arg::new("release").help("e.g. 20261119T101500Z (`data list <lang>` lists them)")),
         )
         .subcommand(Command::new("create-bucket").about(format!("Create the R2 bucket {BUCKET}")))
@@ -129,10 +136,18 @@ pub async fn run(account_id: &str, api_token: &str, matches: &ArgMatches) -> any
         return create_bucket(account_id, api_token).await;
     }
     let r2 = R2::connect(account_id, api_token).await?;
+    // the language, or its staging instance (--staging): see lang::Instance
+    let name = |m: &ArgMatches| -> Option<String> {
+        let lang = m.get_one::<String>("lang")?;
+        Some(if m.get_flag("staging") { crate::lang::staging_name(lang) } else { lang.clone() })
+    };
     match matches.subcommand() {
         Some(("upload", m)) => {
+            let lang = m.get_one::<String>("lang").expect("required");
+            let staging = m.get_flag("staging");
             let opts = UploadOptions {
-                lang: m.get_one::<String>("lang").expect("required").clone(),
+                lang: name(m).expect("required"),
+                fallback_lang: staging.then(|| lang.clone()),
                 cwb_dirs: m.get_many::<String>("cwb-dir").expect("default").map(PathBuf::from).collect(),
                 config_dir: m.get_one::<String>("config-dir").expect("default").into(),
                 skip_missing: m.get_flag("skip-missing"),
@@ -140,13 +155,13 @@ pub async fn run(account_id: &str, api_token: &str, matches: &ArgMatches) -> any
             };
             upload(&r2, &opts).await
         }
-        Some(("list", m)) => match m.get_one::<String>("lang") {
-            Some(lang) => list_lang(&r2, lang).await,
+        Some(("list", m)) => match name(m) {
+            Some(lang) => list_lang(&r2, &lang).await,
             None => list_langs(&r2).await,
         },
         Some(("rollback", m)) => {
-            let lang = m.get_one::<String>("lang").expect("required");
-            rollback(&r2, lang, m.get_one::<String>("release").map(String::as_str)).await
+            let lang = name(m).expect("required");
+            rollback(&r2, &lang, m.get_one::<String>("release").map(String::as_str)).await
         }
         _ => unreachable!("clap: data requires a subcommand"),
     }
@@ -223,6 +238,9 @@ async fn set_current(r2: &R2, lang: &str, id: &str) -> anyhow::Result<()> {
 
 struct UploadOptions {
     lang: String,
+    /// Where else to take corpora not found locally from: the current release
+    /// of this language too (for a staging instance: the language's own)
+    fallback_lang: Option<String>,
     cwb_dirs: Vec<PathBuf>,
     config_dir: PathBuf,
     skip_missing: bool,
@@ -252,6 +270,13 @@ async fn upload(r2: &R2, opts: &UploadOptions) -> anyhow::Result<()> {
         Some(id) => Some(load_release(r2, lang, id).await?),
         None => None,
     };
+    let fallback = match &opts.fallback_lang {
+        Some(other) => match current_release_id(r2, other).await? {
+            Some(id) => Some((other.as_str(), load_release(r2, other, &id).await?)),
+            None => None,
+        },
+        None => None,
+    };
 
     // Find the corpora, and check that none is missing before uploading anything
     let mut local = Vec::new();
@@ -263,6 +288,12 @@ async fn upload(r2: &R2, opts: &UploadOptions) -> anyhow::Result<()> {
             None => match current.as_ref().and_then(|c| c.corpora.get(name)) {
                 Some(object) => {
                     tracing::info!(corpus = name, key = object.key, "not found locally, keeping the one in the current release");
+                    corpora.insert(name.clone(), object.clone());
+                }
+                None if fallback.as_ref().is_some_and(|(_, r)| r.corpora.contains_key(name)) => {
+                    let (other, release) = fallback.as_ref().expect("checked");
+                    let object = &release.corpora[name];
+                    tracing::info!(corpus = name, key = object.key, "not found locally, taking the one in {other}'s current release");
                     corpora.insert(name.clone(), object.clone());
                 }
                 None if opts.skip_missing => {

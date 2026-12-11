@@ -1,0 +1,7 @@
+label:
+  eng: Author's first name
+  nob: Forfatters fornavn
+  fin: Kirjoittajan etunimi
+  rus: Имя автора
+  # sme: the English, until it's translated (see TODO-attribute-labels.md)
+  sme: Author's first name

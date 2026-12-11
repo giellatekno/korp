@@ -1,0 +1,7 @@
+label:
+  eng: Date from
+  nob: Dato fra
+  fin: Alkupäivämäärä
+  rus: Начальная дата
+  # sme: the English, until it's translated (see TODO-attribute-labels.md)
+  sme: Date from

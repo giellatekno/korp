@@ -1,0 +1,7 @@
+label:
+  eng: Token count
+  nob: Antall token
+  fin: Saneiden määrä
+  rus: Число токенов
+  # sme: the English, until it's translated (see TODO-attribute-labels.md)
+  sme: Token count

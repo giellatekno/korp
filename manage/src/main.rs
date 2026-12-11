@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use crate::childprocess::{SubprocessError, child_exit_ok};
 use crate::cli::{Args, Task};
 use crate::docker::{DOCKER, ImageName};
-use crate::lang::Lang;
+use crate::lang::Instance;
 
 /// File (in the current directory) with the Cloudflare account id, used when
 /// neither --cf-account-id nor CLOUDFLARE_ACCOUNT_ID is given.
@@ -123,18 +123,20 @@ enum Output<'a> {
     Dir(&'a Path),
 }
 
-/// Where the built frontend of `lang` goes: worker/.build/<lang>/dist, next to
-/// the language's generated wrangler.json, which serves it as static assets.
-fn frontend_dir(config: &Config, lang: Lang) -> PathBuf {
-    config.cwd.join(WRANGLER_DIR).join(".build").join(lang.as_str()).join("dist")
+/// Where the built frontend of `instance` goes: worker/.build/<name>/dist,
+/// next to its generated wrangler.json, which serves it as static assets.
+fn frontend_dir(config: &Config, instance: Instance) -> PathBuf {
+    config.cwd.join(WRANGLER_DIR).join(".build").join(instance.name()).join("dist")
 }
 
-/// Build the frontend of `lang` (korp-vue + korp-vue-instance/ +
-/// gtweb2_config/front/config-<lang>.yaml) into frontend_dir().
-fn build_front(config: &Config, lang: Lang) -> anyhow::Result<PathBuf> {
-    let dir = frontend_dir(config, lang);
+/// Build the frontend of `instance` (korp-vue + korp-vue-instance/ +
+/// gtweb2_config/front/config-<lang>.yaml: a staging instance has its
+/// language's) into frontend_dir().
+fn build_front(config: &Config, instance: Instance) -> anyhow::Result<PathBuf> {
+    let lang = instance.lang;
+    let dir = frontend_dir(config, instance);
     let commit = pinned_commit(config, "Containerfile.frontend", "KORP_VUE_COMMIT")?;
-    tracing::info!("build the frontend of {lang} (korp-vue {}) into {}", &commit[..7], dir.display());
+    tracing::info!("build the frontend of {instance} (korp-vue {}) into {}", &commit[..7], dir.display());
     // Start empty: no files left over from an earlier build
     if dir.exists() {
         std::fs::remove_dir_all(&dir)?;
@@ -187,11 +189,11 @@ fn push_back(config: &Config, image_name: &ImageName) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Deploy the Worker korp-<lang>: build the frontend, build and push the
+/// Deploy the Worker korp-<name>: build the frontend, build and push the
 /// backend image (unless dry run), then the rest in deploy.rs.
-fn deploy(config: &Config, lang: Lang, dry_run: bool) -> anyhow::Result<()> {
+fn deploy(config: &Config, instance: Instance, dry_run: bool) -> anyhow::Result<()> {
     let account_id = config.cf_account_id()?;
-    build_front(config, lang)?;
+    build_front(config, instance)?;
     let repository = format!("registry.cloudflare.com/{account_id}/korp-backend");
     let image = if dry_run {
         format!("{repository}@{}", deploy::PLACEHOLDER_IMAGE_DIGEST)
@@ -204,7 +206,7 @@ fn deploy(config: &Config, lang: Lang, dry_run: bool) -> anyhow::Result<()> {
     deploy::deploy(&deploy::Options {
         manage_dir: config.cwd,
         account_id: &account_id,
-        lang: lang.as_str(),
+        lang: &instance.name(),
         image: &image,
         dry_run,
     })
@@ -230,17 +232,20 @@ async fn main() -> anyhow::Result<()> {
         Task::BuildBack => {
             build_back(&config)?;
         }
-        Task::BuildFront(lang) => {
-            let dir = build_front(&config, lang)?;
-            println!("Built the frontend of {lang} into {}", dir.display());
+        Task::BuildFront(instance) => {
+            let dir = build_front(&config, instance)?;
+            println!("Built the frontend of {instance} into {}", dir.display());
         }
         Task::PushBack => {
             let image_name = build_back(&config)?;
             push_back(&config, &image_name)?;
         }
-        Task::Deploy { lang, dry_run } => deploy(&config, lang, dry_run)?,
-        Task::Restart(lang) => {
-            deploy::restart_lang(&cwd, &config.cf_account_id()?, &config.cf_api_token()?, lang.as_str()).await?
+        Task::Deploy { instance, dry_run } => deploy(&config, instance, dry_run)?,
+        Task::Restart(instance) => {
+            deploy::restart_lang(&cwd, &config.cf_account_id()?, &config.cf_api_token()?, &instance.name()).await?
+        }
+        Task::Url(instance) => {
+            println!("{}", deploy::worker_url(&config.cf_account_id()?, &config.cf_api_token()?, &instance.name()).await?)
         }
         Task::Data(ref matches) => corpora::run(&config.cf_account_id()?, &config.cf_api_token()?, matches).await?,
     }

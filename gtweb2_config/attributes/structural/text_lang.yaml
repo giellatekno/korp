@@ -1,0 +1,7 @@
+label:
+  eng: Language
+  nob: Språk
+  fin: Kieli
+  rus: Язык
+  # sme: the English, until it's translated (see TODO-attribute-labels.md)
+  sme: Language

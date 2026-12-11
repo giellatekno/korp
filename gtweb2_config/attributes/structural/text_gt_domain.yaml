@@ -1,0 +1,7 @@
+label:
+  eng: Genre
+  nob: Sjanger
+  fin: Tekstilaji
+  rus: Жанр
+  # sme: the English, until it's translated (see TODO-attribute-labels.md)
+  sme: Genre

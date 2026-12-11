@@ -1,0 +1,10 @@
+label:
+  eng: Title
+  nob: Tittel
+  fin: Nimi
+  rus: Название
+  # sme: the English, until it's translated (see TODO-attribute-labels.md)
+  sme: Title
+opts:
+  is: "="
+  is_not: "!="

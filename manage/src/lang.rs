@@ -63,3 +63,33 @@ impl std::str::FromStr for Lang {
             })
     }
 }
+
+/// A Korp instance: a language's, or its staging instance (`--staging`),
+/// where new corpora are checked before they go into the language's. The
+/// staging instance has its own Worker (korp-<lang>-staging), release in R2
+/// (langs/<lang>-staging/) and corpus config
+/// (gtweb2_config/corpus_configs/<lang>-staging/), and the language's
+/// frontend config.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Instance {
+    pub lang: Lang,
+    pub staging: bool,
+}
+
+/// The name of a language's staging instance.
+pub fn staging_name(lang: &str) -> String {
+    format!("{lang}-staging")
+}
+
+impl Instance {
+    /// "fkv", or "fkv-staging": in the Worker name, R2 and the config dir
+    pub fn name(&self) -> String {
+        if self.staging { staging_name(self.lang.as_str()) } else { self.lang.as_str().to_string() }
+    }
+}
+
+impl std::fmt::Display for Instance {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.name())
+    }
+}

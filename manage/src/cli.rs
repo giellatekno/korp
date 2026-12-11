@@ -1,14 +1,15 @@
 use clap::{Arg, ArgMatches, Command};
 
-use crate::lang::Lang;
+use crate::lang::{Instance, Lang};
 
 /// What to do, parsed from the command line.
 pub enum Task {
     BuildBack,
-    BuildFront(Lang),
+    BuildFront(Instance),
     PushBack,
-    Deploy { lang: Lang, dry_run: bool },
-    Restart(Lang),
+    Deploy { instance: Instance, dry_run: bool },
+    Restart(Instance),
+    Url(Instance),
     /// `data …`, handled by corpora::run
     Data(ArgMatches),
 }
@@ -24,6 +25,14 @@ fn lang_arg() -> Arg {
         .required(true)
         .help("Language code, e.g. fkv")
         .value_parser(<Lang as std::str::FromStr>::from_str)
+}
+
+/// `--staging`: the language's staging instance (see lang::Instance).
+pub fn staging_arg() -> Arg {
+    Arg::new("staging")
+        .long("staging")
+        .action(clap::ArgAction::SetTrue)
+        .help("The language's staging instance: Worker korp-<lang>-staging, R2 langs/<lang>-staging/, config corpus_configs/<lang>-staging/")
 }
 
 fn command() -> Command {
@@ -59,9 +68,11 @@ fn command() -> Command {
                     Command::new("front")
                         .about(
                             "Build the frontend of one language (korp-vue with korp-vue-instance/ and \
-                             gtweb2_config/front/config-<lang>.yaml) into worker/.build/<lang>/dist",
+                             gtweb2_config/front/config-<lang>.yaml) into worker/.build/<lang>/dist \
+                             (with --staging: worker/.build/<lang>-staging/dist)",
                         )
-                        .arg(lang_arg()),
+                        .arg(lang_arg())
+                        .arg(staging_arg()),
                 ),
         )
         .subcommand(
@@ -80,7 +91,14 @@ fn command() -> Command {
                     "Restart the container of the Worker korp-<lang>: the next request starts a new one, \
                      with the language's current release in R2 (do this after 'data upload' or 'data rollback')",
                 )
-                .arg(lang_arg()),
+                .arg(lang_arg())
+                .arg(staging_arg()),
+        )
+        .subcommand(
+            Command::new("url")
+                .about("Print the workers.dev URL of the Worker korp-<lang> (or korp-<lang>-staging)")
+                .arg(lang_arg())
+                .arg(staging_arg()),
         )
         .subcommand(
             Command::new("deploy")
@@ -90,6 +108,7 @@ fn command() -> Command {
                      deploy (see worker/README.md), restart the container",
                 )
                 .arg(lang_arg())
+                .arg(staging_arg())
                 .arg(
                     Arg::new("dry-run")
                         .long("dry-run")
@@ -102,8 +121,8 @@ fn command() -> Command {
         )
 }
 
-fn lang(matches: &ArgMatches) -> Lang {
-    *matches.get_one("lang").expect("required")
+fn instance(matches: &ArgMatches) -> Instance {
+    Instance { lang: *matches.get_one::<Lang>("lang").expect("required"), staging: matches.get_flag("staging") }
 }
 
 pub fn parse_args() -> Args {
@@ -112,16 +131,17 @@ pub fn parse_args() -> Args {
     let task = match matches.subcommand() {
         Some(("build", m)) => match m.subcommand() {
             Some(("back", _)) => Task::BuildBack,
-            Some(("front", m)) => Task::BuildFront(lang(m)),
+            Some(("front", m)) => Task::BuildFront(instance(m)),
             _ => unreachable!("clap: subcommand required"),
         },
         Some(("push", m)) => match m.subcommand() {
             Some(("back", _)) => Task::PushBack,
             _ => unreachable!("clap: subcommand required"),
         },
-        Some(("deploy", m)) => Task::Deploy { lang: lang(m), dry_run: m.get_flag("dry-run") },
+        Some(("deploy", m)) => Task::Deploy { instance: instance(m), dry_run: m.get_flag("dry-run") },
         Some(("data", m)) => Task::Data(m.clone()),
-        Some(("restart", m)) => Task::Restart(lang(m)),
+        Some(("restart", m)) => Task::Restart(instance(m)),
+        Some(("url", m)) => Task::Url(instance(m)),
         _ => unreachable!("clap: subcommand required"),
     };
 

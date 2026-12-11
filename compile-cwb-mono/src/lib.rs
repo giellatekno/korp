@@ -1,4 +1,5 @@
 pub mod cwb;
+pub mod shuffle;
 
 use std::iter::zip;
 use std::path::Path;
@@ -15,6 +16,37 @@ fn clean_dir(path: &Path) -> std::io::Result<()> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => std::fs::create_dir_all(&path),
         Err(e) => Err(e),
     }
+}
+
+/// Check that `path` is safe to [clean_dir]: it doesn't exist, or it is an
+/// empty directory, or it looks like the output of a previous run (it has a
+/// `vrts/` or `cwb/` subdirectory). Anything else is refused, so that a typo
+/// in `--out-dir` can't delete an unrelated directory.
+fn check_out_dir(path: &Path) -> Result<(), CompileCwbMonoError> {
+    let refuse = |why: &str| {
+        Err(CompileCwbMonoError::OutDir(format!(
+            "refusing to use {} as output directory: {why}",
+            path.display()
+        )))
+    };
+    let meta = match std::fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    if !meta.is_dir() {
+        return refuse("it exists and is not a directory");
+    }
+    if std::fs::read_dir(path)?.next().is_none() {
+        return Ok(());
+    }
+    if path.join("vrts").is_dir() || path.join("cwb").is_dir() {
+        return Ok(());
+    }
+    refuse(
+        "it is not empty, and doesn't look like the output of a previous run \
+         (no vrts/ or cwb/ subdirectory), and it would be deleted",
+    )
 }
 
 /// Get todays date on this system as a string with format "YYYYMMDD",
@@ -34,14 +66,24 @@ fn corpus_name(lang: &str, category: Category, date: &str) -> String {
 
 #[derive(Debug, thiserror::Error)]
 pub enum CompileCwbMonoError {
-    #[error("error getting current working directory: {0}")]
-    Cwd(std::io::Error),
+    #[error("{0}")]
+    OutDir(String),
 
     #[error("no corpora found for language '{0}'")]
     NoCorpora(String),
 
-    #[error("No analysed files found")]
+    #[error("No korp_mono files found")]
     NoFiles,
+
+    #[error("can't list the korp_mono files: {0}")]
+    Listing(#[from] walkdir::Error),
+
+    #[error("cwb-encode failed for {corpus}\n{reason}\nstderr:\n{stderr}")]
+    Encode {
+        corpus: String,
+        reason: String,
+        stderr: String,
+    },
 
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
@@ -74,12 +116,21 @@ pub enum CompileCwbMonoError {
 /// is by first trying `from_gut_config`, and if that fails,
 /// require the user to explicitly give the root directory to
 /// use as input to the program.
+///
+/// The output is written to `out_dir` (`vrts/` and `cwb/{data,registry}`),
+/// which is deleted and recreated first. To not delete something else by
+/// mistake, a non-empty `out_dir` that doesn't look like the output of a
+/// previous run is refused.
+///
+/// The sentences of every document are shuffled (see [shuffle]), so that the
+/// documents can't be read in order from the compiled corpus.
 pub fn compile_cwb_mono(
     corpus_root: gtcorpusutil::Root,
     lang: &str,
+    out_dir: &Path,
 ) -> Result<(), CompileCwbMonoError> {
     print!("[1/8] Finding korp_mono/ files...");
-    let files = find_korp_mono_files(&corpus_root, lang);
+    let files = find_korp_mono_files(&corpus_root, lang)?;
     let total_files: u64 = files
         .iter()
         .map(|(_category, files)| files.len() as u64)
@@ -96,9 +147,10 @@ pub fn compile_cwb_mono(
         return Err(CompileCwbMonoError::NoFiles);
     }
 
-    let cwd = std::env::current_dir().map_err(|e| CompileCwbMonoError::Cwd(e))?;
-    let compiled_mono_dir = cwd.join("compiled_mono");
+    // absolute, since the paths end up in the cwb registry files
+    let compiled_mono_dir = std::path::absolute(out_dir)?;
     let vrts_dir = compiled_mono_dir.join("vrts");
+    check_out_dir(&compiled_mono_dir)?;
     clean_dir(&compiled_mono_dir)?;
     std::fs::create_dir_all(&vrts_dir)?;
     let date = today()?;
@@ -139,30 +191,73 @@ pub fn compile_cwb_mono(
     Ok(())
 }
 
+/// The korp_mono files of `lang`'s corpora, per category, each sorted.
+///
+/// Files in `korp_mono/hist/` are left out: texts in a historical
+/// orthography, which go into a Korp of their own (gen-altorth-korps in the
+/// korp repo). Files that aren't in a category directory are left out too,
+/// and reported. A directory that can't be read is an error: the corpus
+/// would be compiled with documents missing.
 pub fn find_korp_mono_files(
     root: &gtcorpusutil::Root,
     lang: &str,
-) -> Vec<(Category, Vec<KorpMonoFilePath>)> {
+) -> Result<Vec<(Category, Vec<KorpMonoFilePath>)>, CompileCwbMonoError> {
     let corpora: Vec<Corpus> = root
         .corpora()
         .filter(|corpus| corpus.corpus_name.lang == lang)
         .collect();
     let mut hashmap = std::collections::HashMap::new();
+    let mut not_in_category = std::collections::BTreeMap::<String, u64>::new();
     for corpus in corpora {
         for maybe_file in corpus.into_korp_mono().files() {
-            let Ok(file) = maybe_file else {
-                // Some direntry error reading the file
-                // TODO: handle it, probably logged somewhere
+            let file = maybe_file?;
+            let path = file.to_path_buf();
+            if is_hist(&path) {
                 continue;
-            };
+            }
             let Ok(category) = file.category() else {
-                // File resides in an directory that is not a known category, skip it
+                *not_in_category.entry(top_dir(&path)).or_insert(0) += 1;
                 continue;
             };
             hashmap.entry(category).or_insert(vec![]).push(file);
         }
     }
-    hashmap.drain().collect()
+    for (dir, n) in &not_in_category {
+        eprintln!("warning: skipping {n} files in {dir}: not a category Korp has");
+    }
+    // Sort, so that the documents (and their text ids) come in the same
+    // order every time, independent of the order the file system lists them.
+    Ok(hashmap
+        .drain()
+        .map(|(category, mut files)| {
+            files.sort_by_cached_key(|file| file.to_path_buf());
+            (category, files)
+        })
+        .collect())
+}
+
+/// The components of `path` up to and including the one after `korp_mono`
+/// (e.g. `/g/corpus-sme/korp_mono/misc`), for reporting.
+fn top_dir(path: &Path) -> String {
+    let mut out = std::path::PathBuf::new();
+    let mut after = false;
+    for c in path.components() {
+        out.push(c);
+        if after {
+            break;
+        }
+        after = c.as_os_str() == "korp_mono";
+    }
+    out.display().to_string()
+}
+
+/// Is `path` in the `hist/` directory of a korp_mono/ directory
+/// (`corpus-xxx/korp_mono/hist/…`)?
+fn is_hist(path: &Path) -> bool {
+    let components: Vec<_> = path.components().map(|c| c.as_os_str()).collect();
+    components.windows(3).any(|w| {
+        w[0].to_str().is_some_and(|s| s.starts_with("corpus-")) && w[1] == "korp_mono" && w[2] == "hist"
+    })
 }
 
 fn merge_vrts(
@@ -225,9 +320,30 @@ fn gather_vrts_for_category(
         let korp_mono_doc = KorpMonoDocument::new(&file_contents)?;
         let attrs = korp_mono_doc.attributes();
 
+        // Shuffle the sentences, so that the document can't be read in
+        // order by paging through the hits of a query (some corpora are
+        // closed). The seed comes from the file's contents, so recompiling
+        // gives the same order, and it can't be recomputed from the shuffled
+        // corpus. The sentence id (its number in the document) is not
+        // written, as it would give the original order away.
+        //
+        // The content's token lines each end with a newline. Trim them at
+        // both ends: an empty line in the .vrt would become an empty token
+        // (__UNDEF__) in every sentence.
+        let mut sentences: Vec<&str> = korp_mono_doc
+            .sentences()
+            .map(|sentence| sentence.content.trim_matches('\n'))
+            .collect();
+        shuffle::shuffle(&mut sentences, shuffle::fnv1a64(file_contents.as_bytes()));
+        let sentence_count = sentences.len();
+        let token_count: usize = sentences
+            .iter()
+            .map(|content| content.lines().filter(|line| !line.is_empty()).count())
+            .sum();
+
         writeln!(
             output_file,
-            "<text id=\"{}\" title=\"{}\" lang=\"{}\" orig_lang=\"{}\" first_name=\"{}\" last_name=\"{}\" nationality=\"{}\" gt_domain=\"{}\" date=\"{}\" datefrom=\"{}\" dateto=\"{}\" timefrom=\"{}\" timeto=\"{}\">",
+            "<text id=\"{}\" title=\"{}\" lang=\"{}\" orig_lang=\"{}\" first_name=\"{}\" last_name=\"{}\" nationality=\"{}\" gt_domain=\"{}\" date=\"{}\" datefrom=\"{}\" dateto=\"{}\" timefrom=\"{}\" timeto=\"{}\" sentence_count=\"{}\" token_count=\"{}\">",
             text_id,
             attrs.title.unwrap_or(""),
             attrs.lang.unwrap_or(""),
@@ -241,28 +357,12 @@ fn gather_vrts_for_category(
             attrs.dateto.unwrap_or(""),
             attrs.timefrom.unwrap_or(""),
             attrs.timeto.unwrap_or(""),
+            sentence_count,
+            token_count,
         )?;
 
-        for sentence in korp_mono_doc.sentences() {
-            let id = match sentence.id {
-                Some(id) => id,
-                None => {
-                    println!(
-                        "missing id in file {}",
-                        korp_mono_file.to_path_buf().display()
-                    );
-                    -1
-                }
-            };
-            // The content's token lines each end with a newline. Trim them
-            // at both ends: an empty line in the .vrt would become an empty
-            // token (__UNDEF__) in every sentence.
-            writeln!(
-                output_file,
-                "<sentence id=\"{}\">\n{}\n</sentence>",
-                id,
-                sentence.content.trim_matches('\n')
-            )?;
+        for content in sentences {
+            writeln!(output_file, "<sentence>\n{content}\n</sentence>")?;
         }
         writeln!(output_file, "</text>")?;
         if let Some(ref pb) = progress_bar {
@@ -312,14 +412,15 @@ fn cwb_encode(
         std::fs::create_dir_all(&data_dir_path)?;
         let output = cwb::encode(&reg_file_path, &data_dir_path, &vrt_path)?;
         if !output.status.success() {
-            println!("cwb-encode FAILED");
-            let stdout = String::from_utf8_lossy_owned(output.stdout);
-            let stderr = String::from_utf8_lossy_owned(output.stderr);
-            println!("===== stdout =====");
-            println!("{stdout}");
-            println!("===== stderr =====");
-            println!("{stderr}");
-            println!("==================");
+            pb.finish_and_clear();
+            return Err(CompileCwbMonoError::Encode {
+                corpus: name,
+                reason: match output.status.code() {
+                    Some(code) => format!("exit code: {code}"),
+                    None => "no exit code; terminated by signal".to_string(),
+                },
+                stderr: String::from_utf8_lossy_owned(output.stderr),
+            });
         }
         pb.finish();
         pb.disable_steady_tick();
@@ -400,4 +501,22 @@ fn cwb_compress_rdx(
         cwb::compress_rdx(registry_dir, &name)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_hist, top_dir};
+    use std::path::Path;
+
+    #[test]
+    fn hist() {
+        assert!(is_hist(Path::new("/g/corpus-sme/korp_mono/hist/news/x.html.xml")));
+        assert!(!is_hist(Path::new("/g/corpus-sme/korp_mono/news/hist/x.html.xml")));
+        assert!(!is_hist(Path::new("/g/corpus-sme/korp_mono/news/x.html.xml")));
+    }
+
+    #[test]
+    fn top() {
+        assert_eq!(top_dir(Path::new("/g/corpus-sme/korp_mono/misc/a/b.xml")), "/g/corpus-sme/korp_mono/misc");
+    }
 }
