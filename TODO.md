@@ -312,3 +312,10 @@ Loose ends:
   selector page (`selector-page/index.html`) links there. Moving to prod means
   repointing the proxy.
 - Update `README.md` (it describes the old gtweb-02 setup).
+- Ask the corpus maintainers about `stable/` in corpus-nob and corpus-sme
+  (`stable/converted/`, `stable/tmx/`; 2,436 and 43 tracked files, last
+  changed 2021 and 2023). Said to be known good, but in an older format:
+  DOCTYPE to http://giellatekno.uit.no/dtd/corpus.dtd, no
+  `<conversion_status>`, so all 1,047 converted files are invalid against
+  today's corpus.dtd. We ignore it. Why does it exist, is it used, and
+  should it be converted or removed?

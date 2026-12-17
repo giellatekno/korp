@@ -62,7 +62,7 @@ of it, into staging. Promoting staging to production is not written yet.
   `stable/tmx/`) is an old snapshot, said to be known good, in an older
   format (no `conversion_status`, so not valid against corpus.dtd). Ignore
   it completely: nothing here reads it. Why it exists is to be asked of
-  the corpus maintainers (`TODO-adjust-xml-schema.md`).
+  the corpus maintainers (`TODO.md`, *Later*).
 
 ## Korp and CWB terms
 
