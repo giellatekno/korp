@@ -92,13 +92,13 @@ of it, into staging. Promoting staging to production is not written yet.
 - The document metadata comes from the `<header>` of each analysed document
   (author is `<author><person firstname=… lastname=…/>`; `<author><unknown/>`
   marks an author as unknown on purpose). korp-mono-rs reports what's
-  missing in `METADATA_WARNINGS.txt`, for the corpus maintainers. Missing
+  missing in the `meta` lines of its log, for the corpus maintainers. Missing
   metadata never stops a document from being converted.
 - Labels are given in eng, nob, fin, rus and sme. **Don't write North Sámi
   (sme) labels**: put the English one in their place, and a translator
   fills them in. Finnish and Russian labels get checked by a native speaker.
   `TODO-attribute-labels.md` lists what's still to be checked.
-- Lemmas the generator can't generate (`NOT_GENERATED.txt`) are expected:
+- Lemmas the generator can't generate (`gen-fail` in its log) are expected:
   they're for the language's maintainers, not a bug here.
 
 ## Practicalities
