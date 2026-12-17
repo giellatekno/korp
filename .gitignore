@@ -25,3 +25,6 @@ compile-cwb-mono/compiled_mono/
 
 # Session notes, reference only
 claude-log
+
+# python cache
+__pycache__
